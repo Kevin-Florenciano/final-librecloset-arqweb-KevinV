@@ -1,0 +1,10 @@
+* text=auto
+*.sh text eol=lf
+Makefile text eol=lf
+*.py text eol=lf
+*.yml text eol=lf
+*.yaml text eol=lf
+*.conf text eol=lf
+*.mmd text eol=lf
+*.md text eol=lf
+

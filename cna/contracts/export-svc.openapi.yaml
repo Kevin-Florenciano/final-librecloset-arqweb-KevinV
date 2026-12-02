@@ -1,0 +1,470 @@
+openapi: 3.1.0
+info:
+  title: export-svc (Variante D)
+  version: 1.0.0
+  description: >-
+    Servicio de exportaciones asíncronas de Libre Closet con idempotencia por cabecera
+    Idempotency-Key (ventana de 24 h), procesamiento paralelo mediante workers competidores
+    coordinados en PostgreSQL (FOR UPDATE SKIP LOCKED + lease/heartbeat) y cancelación cooperativa.
+    Expuesto por el gateway en https://api.librecloset.arqweb.test/v2/exports
+  contact:
+    name: Kevin Florenciano
+    url: https://github.com/Kevin-Florenciano/final-librecloset-arqweb-KevinV
+  license:
+    name: AGPL-3.0
+    identifier: AGPL-3.0-only
+servers:
+  - url: https://api.librecloset.arqweb.test
+    description: Gateway (Nginx, TLS 1.3)
+tags:
+  - name: exportaciones
+    description: Creación, consulta, descarga y cancelación de trabajos de exportación
+  - name: operacion
+    description: Salud, disponibilidad y métricas Prometheus
+paths:
+  /v2/exports:
+    post:
+      operationId: createExport
+      summary: Encola un nuevo trabajo de exportación
+      description: >-
+        Crea un trabajo de exportación en estado queued. Si se envía la cabecera Idempotency-Key:
+        misma clave y mismo cuerpo canónico dentro de 24 h devuelve el mismo job_id; misma clave
+        con cuerpo distinto responde 422.
+      tags: [exportaciones]
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+        - $ref: '#/components/parameters/RequestId'
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CreateExportRequest' }
+            example:
+              resource: outfits
+              format: csv
+              owner_id: 1
+              max_pages: 5
+      responses:
+        '202':
+          description: Trabajo aceptado y encolado (o respuesta idempotente de un trabajo existente).
+          headers:
+            X-Request-ID: { $ref: '#/components/headers/RequestId' }
+            Idempotency-Replayed:
+              description: Presente con valor "true" cuando la respuesta proviene de una clave idempotente previa.
+              schema: { type: string, enum: ['true', 'false'] }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ExportJob' }
+              example:
+                job_id: 2a5f6f70-8d91-4f4c-b9f4-9c4412c09d11
+                status: queued
+                resource: outfits
+                format: csv
+                worker_id: null
+                attempt_count: 0
+                cancel_requested: false
+                row_count: null
+                duration_seconds: null
+                created_at: '2026-12-01T21:00:00+00:00'
+                started_at: null
+                finished_at: null
+                download_url: null
+                error: null
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '422': { $ref: '#/components/responses/IdempotencyConflict' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+    get:
+      operationId: listExports
+      summary: Lista trabajos de exportación recientes
+      description: Devuelve los trabajos de exportación ordenados del más reciente al más antiguo.
+      tags: [exportaciones]
+      parameters:
+        - name: status
+          in: query
+          description: Filtrar por estado del trabajo.
+          schema:
+            type: string
+            enum: [queued, running, done, cancelled, failed]
+          example: done
+        - name: limit
+          in: query
+          description: Cantidad máxima de resultados (1 a 200).
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 200
+            default: 50
+          example: 50
+        - $ref: '#/components/parameters/RequestId'
+      responses:
+        '200':
+          description: Lista de trabajos de exportación.
+          headers:
+            X-Request-ID: { $ref: '#/components/headers/RequestId' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ExportJobList' }
+              example:
+                count: 1
+                jobs:
+                  - job_id: 2a5f6f70-8d91-4f4c-b9f4-9c4412c09d11
+                    status: done
+                    resource: outfits
+                    format: csv
+                    worker_id: worker-a1b2c3d4
+                    attempt_count: 1
+                    cancel_requested: false
+                    row_count: 25
+                    duration_seconds: 0.42
+                    created_at: '2026-12-01T21:00:00+00:00'
+                    started_at: '2026-12-01T21:00:00.120000+00:00'
+                    finished_at: '2026-12-01T21:00:00.540000+00:00'
+                    download_url: /v2/exports/2a5f6f70-8d91-4f4c-b9f4-9c4412c09d11/download
+                    error: null
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+  /v2/exports/{id}:
+    get:
+      operationId: getExport
+      summary: Consulta estado y ejecuciones de un trabajo de exportación
+      description: Devuelve el detalle del trabajo, el worker asignado y el historial de intentos de ejecución.
+      tags: [exportaciones]
+      parameters:
+        - $ref: '#/components/parameters/JobId'
+        - $ref: '#/components/parameters/RequestId'
+      responses:
+        '200':
+          description: Detalle del trabajo de exportación.
+          headers:
+            X-Request-ID: { $ref: '#/components/headers/RequestId' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ExportJobDetail' }
+              example:
+                job_id: 2a5f6f70-8d91-4f4c-b9f4-9c4412c09d11
+                status: done
+                resource: outfits
+                format: csv
+                worker_id: worker-a1b2c3d4
+                attempt_count: 1
+                cancel_requested: false
+                row_count: 25
+                duration_seconds: 0.42
+                created_at: '2026-12-01T21:00:00+00:00'
+                started_at: '2026-12-01T21:00:00.120000+00:00'
+                finished_at: '2026-12-01T21:00:00.540000+00:00'
+                download_url: /v2/exports/2a5f6f70-8d91-4f4c-b9f4-9c4412c09d11/download
+                error: null
+                executions:
+                  - attempt: 1
+                    worker_id: worker-a1b2c3d4
+                    outcome: done
+                    started_at: '2026-12-01T21:00:00.120000+00:00'
+                    finished_at: '2026-12-01T21:00:00.540000+00:00'
+        '404': { $ref: '#/components/responses/NotFound' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+    delete:
+      operationId: cancelExport
+      summary: Cancela un trabajo de exportación
+      description: >-
+        Si el trabajo está queued, pasa a cancelled de inmediato (200). Si está running, solicita
+        cancelación cooperativa y el worker la aplica en ≤ 2 s sin generar archivo (202). Si ya
+        finalizó en done o failed, devuelve 409 Conflict.
+      tags: [exportaciones]
+      parameters:
+        - $ref: '#/components/parameters/JobId'
+        - $ref: '#/components/parameters/RequestId'
+      responses:
+        '200':
+          description: Trabajo cancelado inmediatamente (estaba en queued o ya estaba cancelled).
+          headers:
+            X-Request-ID: { $ref: '#/components/headers/RequestId' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ExportJob' }
+              example:
+                job_id: 2a5f6f70-8d91-4f4c-b9f4-9c4412c09d11
+                status: cancelled
+                resource: outfits
+                format: csv
+                worker_id: null
+                attempt_count: 0
+                cancel_requested: true
+                row_count: null
+                duration_seconds: null
+                created_at: '2026-12-01T21:00:00+00:00'
+                started_at: null
+                finished_at: '2026-12-01T21:00:00.050000+00:00'
+                download_url: null
+                error: null
+        '202':
+          description: Cancelación aceptada para un trabajo en ejecución; el worker detendrá el procesamiento en ≤ 2 s.
+          headers:
+            X-Request-ID: { $ref: '#/components/headers/RequestId' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ExportJob' }
+              example:
+                job_id: 2a5f6f70-8d91-4f4c-b9f4-9c4412c09d11
+                status: running
+                resource: outfits
+                format: csv
+                worker_id: worker-a1b2c3d4
+                attempt_count: 1
+                cancel_requested: true
+                row_count: null
+                duration_seconds: null
+                created_at: '2026-12-01T21:00:00+00:00'
+                started_at: '2026-12-01T21:00:00.120000+00:00'
+                finished_at: null
+                download_url: null
+                error: null
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+  /v2/exports/{id}/download:
+    get:
+      operationId: downloadExport
+      summary: Descarga el archivo generado por una exportación completada
+      description: Devuelve el archivo CSV o JSON si el trabajo terminó en done. Responde 409 si no está completado o 404 si no existe.
+      tags: [exportaciones]
+      parameters:
+        - $ref: '#/components/parameters/JobId'
+        - $ref: '#/components/parameters/RequestId'
+      responses:
+        '200':
+          description: Archivo exportado.
+          headers:
+            X-Request-ID: { $ref: '#/components/headers/RequestId' }
+          content:
+            text/csv:
+              schema: { type: string }
+              example: "id,name,owner_id,updated_at\n1,Casual,1,2026-11-30T10:00:00Z\n"
+            application/json:
+              schema: { type: array, items: { type: object } }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+  /healthz:
+    get:
+      operationId: healthz
+      summary: Proceso vivo
+      description: Comprueba que el proceso HTTP está vivo.
+      tags: [operacion]
+      responses:
+        '200':
+          description: El proceso responde.
+          content:
+            application/json:
+              schema: { type: object, properties: { status: { type: string } } }
+              example: { status: ok }
+  /readyz:
+    get:
+      operationId: readyz
+      summary: Listo para atender (base de datos disponible)
+      description: Verifica conectividad con export-db.
+      tags: [operacion]
+      responses:
+        '200':
+          description: Servicio listo.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Readiness' }
+              example: { status: ready, database: true }
+        '503':
+          description: Base de datos no disponible.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Readiness' }
+              example: { status: not_ready, database: false }
+  /metrics:
+    get:
+      operationId: metrics
+      summary: Métricas en formato Prometheus
+      description: Expone export_queue_depth, export_job_duration_seconds y métricas HTTP.
+      tags: [operacion]
+      responses:
+        '200':
+          description: Métricas en texto plano de Prometheus.
+          content:
+            text/plain:
+              schema: { type: string }
+              example: "export_queue_depth 0.0\nexport_job_duration_seconds_count 12.0"
+components:
+  parameters:
+    IdempotencyKey:
+      name: Idempotency-Key
+      in: header
+      required: false
+      description: Clave de idempotencia del cliente válida durante 24 horas.
+      schema:
+        type: string
+        minLength: 1
+        maxLength: 255
+      example: exp-2026-12-01-001
+    JobId:
+      name: id
+      in: path
+      required: true
+      description: Identificador UUID del trabajo de exportación.
+      schema:
+        type: string
+        format: uuid
+      example: 2a5f6f70-8d91-4f4c-b9f4-9c4412c09d11
+    RequestId:
+      name: X-Request-ID
+      in: header
+      description: Id de correlación. Lo genera el gateway si el cliente no lo envía.
+      schema: { type: string }
+      example: f167e0ebd1f6c62d83ba5a4eae0a59d1
+  headers:
+    RequestId:
+      description: Id de correlación de la petición.
+      schema: { type: string }
+  schemas:
+    CreateExportRequest:
+      type: object
+      additionalProperties: true
+      properties:
+        resource:
+          type: string
+          enum: [outfits, calendar, wardrobe]
+          default: outfits
+          description: Recurso de Libre Closet a exportar.
+        format:
+          type: string
+          enum: [csv, json]
+          default: csv
+          description: Formato del archivo de salida.
+        owner_id:
+          type: [integer, 'null']
+          minimum: 1
+          description: Filtro opcional por usuario dueño.
+        from:
+          type: [string, 'null']
+          format: date
+          description: Fecha inicial opcional para exportaciones de calendario.
+        to:
+          type: [string, 'null']
+          format: date
+          description: Fecha final opcional para exportaciones de calendario.
+        page_size:
+          type: integer
+          minimum: 1
+          maximum: 200
+          default: 25
+          description: Registros por página al consultar el origen de datos.
+        max_pages:
+          type: integer
+          minimum: 1
+          maximum: 500
+          default: 4
+          description: Cantidad máxima de páginas a recorrer en la exportación.
+    ExportExecution:
+      type: object
+      required: [attempt, worker_id, outcome, started_at]
+      properties:
+        attempt: { type: integer, minimum: 1 }
+        worker_id: { type: string }
+        outcome:
+          type: string
+          enum: [running, done, cancelled, failed, expired]
+        started_at: { type: string, format: date-time }
+        finished_at: { type: [string, 'null'], format: date-time }
+    ExportJob:
+      type: object
+      required: [job_id, status, resource, format, attempt_count, cancel_requested, created_at]
+      properties:
+        job_id: { type: string, format: uuid }
+        status:
+          type: string
+          enum: [queued, running, done, cancelled, failed]
+        resource: { type: string }
+        format: { type: string, enum: [csv, json] }
+        worker_id: { type: [string, 'null'] }
+        attempt_count: { type: integer, minimum: 0 }
+        cancel_requested: { type: boolean }
+        row_count: { type: [integer, 'null'] }
+        duration_seconds: { type: [number, 'null'] }
+        created_at: { type: string, format: date-time }
+        started_at: { type: [string, 'null'], format: date-time }
+        finished_at: { type: [string, 'null'], format: date-time }
+        download_url: { type: [string, 'null'] }
+        error: { type: [string, 'null'] }
+    ExportJobDetail:
+      allOf:
+        - $ref: '#/components/schemas/ExportJob'
+        - type: object
+          required: [executions]
+          properties:
+            executions:
+              type: array
+              items: { $ref: '#/components/schemas/ExportExecution' }
+    ExportJobList:
+      type: object
+      required: [count, jobs]
+      properties:
+        count: { type: integer }
+        jobs:
+          type: array
+          items: { $ref: '#/components/schemas/ExportJob' }
+    Readiness:
+      type: object
+      required: [status, database]
+      properties:
+        status: { type: string, enum: [ready, not_ready] }
+        database: { type: boolean }
+    Error:
+      type: object
+      required: [error]
+      properties:
+        error: { type: string }
+        detail: { type: string }
+        request_id: { type: string }
+  responses:
+    BadRequest:
+      description: Parámetros o cuerpo de solicitud inválidos.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+          example: { error: bad_request, detail: formato no soportado }
+    NotFound:
+      description: El trabajo de exportación no existe o el archivo no está disponible.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+          example: { error: not_found, detail: trabajo de exportación no encontrado }
+    Conflict:
+      description: El estado actual del trabajo no permite la operación solicitada.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+          example: { error: conflict, detail: no se puede cancelar un trabajo en estado done }
+    IdempotencyConflict:
+      description: La misma cabecera Idempotency-Key fue utilizada dentro de las últimas 24 h con un cuerpo diferente.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+          example:
+            error: idempotency_conflict
+            detail: Idempotency-Key ya registrada con un cuerpo distinto dentro de las últimas 24 horas
+    TooManyRequests:
+      description: Se superó el límite de peticiones por segundo del gateway.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+          example: { error: too_many_requests, request_id: 4b1f0c2e9d7a46b3a1c0e2f3d4b5a6c7 }
+    Unavailable:
+      description: Servicio temporalmente no disponible.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+          example:
+            error: service_unavailable
+            detail: el servicio no esta disponible
+            request_id: f167e0ebd1f6c62d83ba5a4eae0a59d1
