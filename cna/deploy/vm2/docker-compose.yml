@@ -139,7 +139,83 @@ services:
       - /tmp
     deploy: *small
 
+  # ---------- S4 export-svc + export-worker (Variante D: Python + PostgreSQL propio) ----------
+  export-db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: exports
+      POSTGRES_PASSWORD: "${EXPORT_DB_PASSWORD}"
+      POSTGRES_DB: exports
+    volumes:
+      - exportdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U exports -d exports"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    deploy:
+      resources:
+        limits:
+          memory: 256M
+
+  export-svc:
+    build:
+      context: ../../services/export-svc
+      target: runtime
+    image: export-svc:${IMAGE_TAG:-1.0.0}
+    restart: unless-stopped
+    environment:
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://jaeger:4318
+      DATABASE_URL: "postgresql://exports:${EXPORT_DB_PASSWORD}@export-db:5432/exports"
+      EXPORT_DIR: /data/exports
+    ports:
+      - "8006:8000"
+    volumes:
+      - exportfiles:/data/exports:ro
+    read_only: true
+    tmpfs:
+      - /tmp
+    deploy: *small
+
+  export-worker:
+    build:
+      context: ../../services/export-svc
+      target: runtime
+    image: export-svc:${IMAGE_TAG:-1.0.0}
+    command: ["python", "-m", "app.worker"]
+    restart: unless-stopped
+    environment:
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://jaeger:4318
+      SERVICE_NAME: export-worker
+      DATABASE_URL: "postgresql://exports:${EXPORT_DB_PASSWORD}@export-db:5432/exports"
+      EXPORT_DIR: /data/exports
+      WORKER_LEASE_SECONDS: "${WORKER_LEASE_SECONDS:-8}"
+      WORKER_HEARTBEAT_SECONDS: "${WORKER_HEARTBEAT_SECONDS:-2}"
+      WORKER_CANCEL_POLL_SECONDS: "${WORKER_CANCEL_POLL_SECONDS:-0.3}"
+      WORKER_POLL_SECONDS: "${WORKER_POLL_SECONDS:-0.25}"
+      WORKER_METRICS_PORT: "8001"
+      MONOLITH_URL: "${MONOLITH_URL}"
+      SVC_EMAIL: "${SVC_EMAIL}"
+      SVC_PASSWORD: "${SVC_PASSWORD}"
+      CALENDAR_SVC_URL: "http://calendar-svc:8000"
+    extra_hosts:
+      - "librecloset.arqweb.test:${VM1_IP}"
+    volumes:
+      - exportfiles:/data/exports
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8001/healthz', timeout=2)"]
+      interval: 10s
+      timeout: 3s
+      retries: 3
+    read_only: true
+    tmpfs:
+      - /tmp
+    deploy: *small
+
 volumes:
   rabbitdata:
   calendardata:
   statsdata:
+  exportdata:
+  exportfiles:

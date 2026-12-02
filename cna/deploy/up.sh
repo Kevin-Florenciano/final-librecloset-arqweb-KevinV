@@ -49,6 +49,7 @@ asegurar "$VM2/.env" RABBIT_CALENDAR_PASSWORD "$(rand)"
 asegurar "$VM2/.env" RABBIT_STATS_USER stats
 asegurar "$VM2/.env" RABBIT_STATS_PASSWORD "$(rand)"
 asegurar "$VM2/.env" CALENDAR_DB_PASSWORD "$(rand)"
+asegurar "$VM2/.env" EXPORT_DB_PASSWORD "$(rand)"
 asegurar "$VM2/.env" MONOLITH_URL ""
 asegurar "$VM2/.env" SVC_EMAIL ""
 asegurar "$VM2/.env" SVC_PASSWORD ""
@@ -112,7 +113,7 @@ ok "exchange closet.events, colas calendar.q / stats.q, DLQ y usuarios bridge / 
 paso "5/7 Microservicios en VM-2 (S1, S2, S3 y sus almacenes)"
 # Se construyen solo los servicios (RabbitMQ ya se construyó en el paso 4): si se reconstruye
 # dos veces, la etiqueta pasa a otra imagen y el contenedor de RabbitMQ queda mostrando un id.
-"${DC2[@]}" build calendar-svc wear-stats-svc weather-svc
+"${DC2[@]}" build calendar-svc wear-stats-svc weather-svc export-svc
 "${DC2[@]}" up -d --wait
 ok "servicios healthy en VM-2"
 
@@ -145,6 +146,7 @@ printf '    monolito  /                 -> %s\n' "$mono"
 printf '    S1  /v2/calendar             -> %s\n' "$(api /v2/calendar)"
 printf '    S2  /v2/stats/outfits/top    -> %s\n' "$(api /v2/stats/outfits/top)"
 printf '    S3  /v2/weather              -> %s\n' "$(api '/v2/weather?lat=-25.28&lon=-57.63&days=1')"
+printf '    S4  /v2/exports              -> %s\n' "$(api /v2/exports)"
 
 printf '\n\033[1;32mListo en %s segundos.\033[0m\n' "$(( $(date +%s) - INICIO ))"
 printf '    Grafana:    ssh -p 2223 -L 3000:localhost:3000 -L 9090:localhost:9090 -L 16686:localhost:16686 admins@127.0.0.1  (desde Windows)\n'
