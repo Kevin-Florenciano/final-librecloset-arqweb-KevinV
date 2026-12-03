@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Experimento E1 en la VM (Variante D – Parte 4).
+"""Experimento E1 en la VM (Parte 4).
 
 Envía una ráfaga de 60 exportaciones contra el gateway HTTPS de la VM, mide
 trabajos/minuto, duración p50/p95 y CPU/RAM (docker stats), y permite ejecutar
