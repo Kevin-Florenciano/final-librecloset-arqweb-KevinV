@@ -1,0 +1,66 @@
+{
+  "modo": "falla",
+  "cantidad": 60,
+  "api_base": "https://api.librecloset.arqweb.test",
+  "duracion_total_s": 120.08,
+  "trabajos_por_minuto": 29.98,
+  "estados": {
+    "done": 60
+  },
+  "distribucion_por_worker": {
+    "worker-fe903ceadce4": 22,
+    "worker-9251f4057519": 14,
+    "worker-2ac3919ff2dd": 24
+  },
+  "duplicados_done": 0,
+  "trabajos_retomados_tras_caida": 1,
+  "trabajos_con_mas_de_un_intento": 1,
+  "procesamiento_p50_s": 4.402,
+  "procesamiento_p95_s": 6.866,
+  "end_to_end_p50_s": 57.249,
+  "end_to_end_p95_s": 105.005,
+  "falla_inyectada": {
+    "container_id": "9251f4057519",
+    "container_name": "vm2-export-worker-2",
+    "killed_at": "2026-12-02T20:41:23",
+    "completed_before_kill": 27
+  },
+  "docker_stats": {
+    "vm2-export-db-1": {
+      "samples": 2,
+      "cpu_avg_pct": 28.98,
+      "cpu_max_pct": 33.64,
+      "mem_avg_mib": 45.64,
+      "mem_max_mib": 46.81
+    },
+    "vm2-export-svc-1": {
+      "samples": 2,
+      "cpu_avg_pct": 74.69,
+      "cpu_max_pct": 75.91,
+      "mem_avg_mib": 68.58,
+      "mem_max_mib": 69.29
+    },
+    "vm2-export-worker-1": {
+      "samples": 2,
+      "cpu_avg_pct": 21.32,
+      "cpu_max_pct": 27.38,
+      "mem_avg_mib": 66.2,
+      "mem_max_mib": 66.3
+    },
+    "vm2-export-worker-2": {
+      "samples": 1,
+      "cpu_avg_pct": 14.06,
+      "cpu_max_pct": 14.06,
+      "mem_avg_mib": 42.85,
+      "mem_max_mib": 42.85
+    },
+    "vm2-export-worker-3": {
+      "samples": 2,
+      "cpu_avg_pct": 30.74,
+      "cpu_max_pct": 42.51,
+      "mem_avg_mib": 43.1,
+      "mem_max_mib": 43.34
+    }
+  }
+}
+

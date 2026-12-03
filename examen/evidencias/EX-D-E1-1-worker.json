@@ -1,0 +1,45 @@
+{
+  "modo": "1-worker",
+  "cantidad": 60,
+  "api_base": "https://api.librecloset.arqweb.test",
+  "duracion_total_s": 227.25,
+  "trabajos_por_minuto": 15.84,
+  "estados": {
+    "done": 60
+  },
+  "distribucion_por_worker": {
+    "worker-2ac3919ff2dd": 60
+  },
+  "duplicados_done": 0,
+  "trabajos_retomados_tras_caida": 0,
+  "trabajos_con_mas_de_un_intento": 0,
+  "procesamiento_p50_s": 3.081,
+  "procesamiento_p95_s": 5.01,
+  "end_to_end_p50_s": 116.156,
+  "end_to_end_p95_s": 210.313,
+  "falla_inyectada": null,
+  "docker_stats": {
+    "vm2-export-db-1": {
+      "samples": 5,
+      "cpu_avg_pct": 23.69,
+      "cpu_max_pct": 45.36,
+      "mem_avg_mib": 40.02,
+      "mem_max_mib": 45.33
+    },
+    "vm2-export-svc-1": {
+      "samples": 5,
+      "cpu_avg_pct": 59.98,
+      "cpu_max_pct": 74.59,
+      "mem_avg_mib": 63.58,
+      "mem_max_mib": 68.48
+    },
+    "vm2-export-worker-1": {
+      "samples": 5,
+      "cpu_avg_pct": 56.86,
+      "cpu_max_pct": 68.68,
+      "mem_avg_mib": 69.94,
+      "mem_max_mib": 76.77
+    }
+  }
+}
+

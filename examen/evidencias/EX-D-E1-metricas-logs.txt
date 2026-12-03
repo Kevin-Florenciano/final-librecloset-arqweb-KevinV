@@ -1,0 +1,32 @@
+admins@librecloset:~/final-examen$ docker --context cna-node1 compose -p vm2 -f $F --env-file $E up -d --scale export-worker=3 export-worker
+[+] up 3/3
+ ✔ Container vm2-export-worker-1 Running                         0.0s
+ ✔ Container vm2-export-worker-3 Running                         0.0s
+ ✔ Container vm2-export-worker-2 Started                         4.4s
+
+admins@librecloset:~/final-examen$ curl -s http://192.168.56.11:8006/metrics | grep -E '^export_'
+export_queue_depth 0.0
+export_job_duration_seconds_bucket{le="0.05"} 0.0
+export_job_duration_seconds_bucket{le="0.1"} 0.0
+export_job_duration_seconds_bucket{le="0.25"} 0.0
+export_job_duration_seconds_bucket{le="0.5"} 0.0
+export_job_duration_seconds_bucket{le="1.0"} 0.0
+export_job_duration_seconds_bucket{le="2.5"} 11.0
+export_job_duration_seconds_bucket{le="5.0"} 137.0
+export_job_duration_seconds_bucket{le="10.0"} 180.0
+export_job_duration_seconds_bucket{le="30.0"} 180.0
+export_job_duration_seconds_bucket{le="60.0"} 180.0
+export_job_duration_seconds_bucket{le="+Inf"} 180.0
+export_job_duration_seconds_count 180.0
+export_job_duration_seconds_sum 769.285613344975
+
+admins@librecloset:~/final-examen$ docker --context cna-node1 logs --tail 8 vm2-export-worker-1
+{"timestamp": "2026-12-02T23:42:06.512203+00:00", "level": "info", "service": "export-worker", "request_id": "-", "message": "HTTP Request: GET https://librecloset.arqweb.test/outfits?page=9&limit=25&owner_id=3 \"HTTP/1.1 200 OK\"", "trace_id": "1452b2bfba4b91e378e29841ecaeae2e"}
+{"timestamp": "2026-12-02T23:42:06.826894+00:00", "level": "info", "service": "export-worker", "request_id": "-", "message": "HTTP Request: GET https://librecloset.arqweb.test/outfits?page=10&limit=25&owner_id=3 \"HTTP/1.1 200 OK\"", "trace_id": "1452b2bfba4b91e378e29841ecaeae2e"}
+{"timestamp": "2026-12-02T23:42:07.082313+00:00", "level": "info", "service": "export-worker", "request_id": "-", "message": "HTTP Request: GET https://librecloset.arqweb.test/outfits?page=11&limit=25&owner_id=3 \"HTTP/1.1 200 OK\"", "trace_id": "1452b2bfba4b91e378e29841ecaeae2e"}
+{"timestamp": "2026-12-02T23:42:07.482926+00:00", "level": "info", "service": "export-worker", "request_id": "-", "message": "HTTP Request: GET https://librecloset.arqweb.test/outfits?page=12&limit=25&owner_id=3 \"HTTP/1.1 200 OK\"", "trace_id": "1452b2bfba4b91e378e29841ecaeae2e"}
+{"timestamp": "2026-12-02T23:42:07.801505+00:00", "level": "info", "service": "export-worker", "request_id": "-", "message": "HTTP Request: GET https://librecloset.arqweb.test/outfits?page=13&limit=25&owner_id=3 \"HTTP/1.1 200 OK\"", "trace_id": "1452b2bfba4b91e378e29841ecaeae2e"}
+{"timestamp": "2026-12-02T23:42:08.001304+00:00", "level": "info", "service": "export-worker", "request_id": "-", "message": "HTTP Request: GET https://librecloset.arqweb.test/outfits?page=14&limit=25&owner_id=3 \"HTTP/1.1 200 OK\"", "trace_id": "1452b2bfba4b91e378e29841ecaeae2e"}
+{"timestamp": "2026-12-02T23:42:08.270641+00:00", "level": "info", "service": "export-worker", "request_id": "-", "message": "HTTP Request: GET https://librecloset.arqweb.test/outfits?page=15&limit=25&owner_id=3 \"HTTP/1.1 200 OK\"", "trace_id": "1452b2bfba4b91e378e29841ecaeae2e"}
+{"timestamp": "2026-12-02T23:42:08.384657+00:00", "level": "info", "service": "export-worker", "request_id": "-", "message": "trabajo 1dd00094-9925-4685-a6ff-bdfc1d6c6423: running -> done (worker=worker-2ac3919ff2dd)", "trace_id": "1452b2bfba4b91e378e29841ecaeae2e", "event": "job_state_change", "job_id": "1dd00094-9925-4685-a6ff-bdfc1d6c6423", "worker_id": "worker-2ac3919ff2dd", "from_status": "running", "to_status": "done", "attempt": 1, "detail": "rows=45 duration_s=4.274"}
+

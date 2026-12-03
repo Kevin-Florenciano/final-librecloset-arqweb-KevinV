@@ -89,12 +89,27 @@ Detalle arquitectónico completo en [`examen/adr/ADR-011-coordinacion-workers-ex
 
 ## Evidencia operativa – Experimento E1 (VM)
 
-> Pendiente de completar tras ejecutar `bash examen/scripts/experimento-e1.sh` en VM-1 y adjuntar las capturas con prompt `usuario@hostname` en `examen/evidencias/EX-D-E1-*`.
+Ejecutado el **02/12/2026** desde VM-1 (`admins@librecloset`) contra el gateway HTTPS (`https://api.librecloset.arqweb.test/v2/exports`) hacia VM-2 (`cna-node1`, `192.168.56.11`) usando `examen/scripts/experimento-e1.py` con ráfagas de **60 exportaciones** (`--max-pages 15`). Datos crudos guardados en `examen/evidencias/EX-D-E1-*.json` y capturas con prompt `admins@librecloset` en `examen/evidencias/EX-D-E1-*.png`.
 
-| Escenario | Trabajos completados | Duplicados (`done`) | Trabajos / min | Duración p50 (s) | Duración p95 (s) | CPU prom / pico | RAM prom / pico |
-| --- | --- | --- | --- | --- | --- | --- | --- |
-| TP II ref. (`calendar-svc`, 10 VUs) | 576 reqs | N/A | 284 req/min | 1.400 | 2.567 | — | — |
-| E1 – 1 worker (60 exports) | _pendiente VM_ | _pendiente_ | _pendiente_ | _pendiente_ | _pendiente_ | _pendiente_ | _pendiente_ |
-| E1 – 3 workers (60 exports) | _pendiente VM_ | _pendiente_ | _pendiente_ | _pendiente_ | _pendiente_ | _pendiente_ | _pendiente_ |
-| E1 – 3 workers + `docker kill` | _pendiente VM_ | _pendiente_ | _pendiente_ | _pendiente_ | _pendiente_ | _pendiente_ | _pendiente_ |
+### Tabla comparativa de medición (1 worker vs 3 workers vs falla y referencia TP II)
+
+| Escenario | Completados (`done`) | Duplicados (`done`) | Duración total (s) | Trabajos / min | Proc. p50 / p95 (s) | End-to-end p50 / p95 (s) | Workers CPU prom / pico | Workers RAM total prom / pico | `export-db` CPU / RAM prom |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| TP II ref. (`calendar-svc`, 10 VUs, `cna/perf/resultados/calendario-10vu.json`) | 576 reqs (lectura síncrona) | N/A | 120.0 | 284 req/min | — | 1.400 / 2.567 | — | — | — |
+| **E1 – 1 worker** (`EX-D-E1-1-worker.json`) | **60 / 60** (`2ac3919ff2dd`: 60) | **0** | 227.25 | **15.84** | 3.081 / 5.010 | 116.156 / 210.313 | 56.86% / 68.68% | 69.94 / 76.77 MiB | 23.69% / 40.02 MiB |
+| **E1 – 3 workers** (`EX-D-E1-3-workers.json`) | **60 / 60** (21 / 19 / 20) | **0** | 109.16 | **32.98** (**2.08×**) | 4.428 / 7.484 | 57.673 / 95.935 | 21.5–51.2% / 93.14% | 157.76 / 164.55 MiB | 26.88% / 46.82 MiB |
+| **E1 – 3 workers + `docker kill`** (`EX-D-E1-falla.json`) | **60 / 60** (24 / 22 / 14) | **0** | 120.08 | **29.98** | 4.402 / 6.866 | 57.249 / 105.005 | 14.1–30.7% / 42.51% | 152.15 / 152.49 MiB | 28.98% / 45.64 MiB |
+
+### Análisis de los resultados medidos
+
+1. **Escalado 1 → 3 workers (medición):**
+   - El rendimiento pasó de **15.84** a **32.98 trabajos/min** (**2.08×**), reduciendo el tiempo total de la ráfaga de **227.25 s** a **109.16 s** y bajando la latencia *end-to-end* p50/p95 a menos de la mitad (`116.16 s → 57.67 s` en p50; `210.31 s → 95.94 s` en p95).
+   - La carga se repartió de manera equilibrada entre las 3 réplicas (**21, 19 y 20** trabajos) sin ningún duplicado (`duplicados_done: 0`, `trabajos_con_mas_de_un_intento: 0`).
+   - El aumento moderado del tiempo individual de procesamiento (`p50: 3.081 s → 4.428 s`) y de la RAM agregada de workers (`~70 MiB → ~158 MiB`) refleja la contención real por vCPU de VM-2 y el acceso concurrente al monolito y `export-db`, por lo que el factor de aceleración real es **2.08×** en lugar de 3.0× ideal.
+   - Respecto de las mediciones del TP II (`calendar-svc` lectura síncrona p95 = 2.567 s), el procesamiento de exportaciones es un trabajo *batch* asíncrono de mayor peso (~3–5 s por exportación de 15 páginas), desacoplado del tiempo de respuesta HTTP del gateway (`POST /v2/exports` responde `202 Accepted` inmediatamente).
+
+2. **Escenario de falla (`docker kill` a mitad de la ráfaga):**
+   - A las `2026-12-02T20:41:23`, con **27/60** trabajos completados, se ejecutó `docker kill vm2-export-worker-2` (`9251f4057519`).
+   - El trabajo que ese worker estaba ejecutando en ese instante quedó con su *lease* vencido y fue retomado automáticamente por otra réplica viva (`trabajos_retomados_tras_caida: 1`, `trabajos_con_mas_de_un_intento: 1`).
+   - Los **60/60** trabajos finalizaron en estado `done` en **120.08 s** (**29.98 trabajos/min**, apenas +10.9 s respecto a la corrida sana de 3 workers) con **`duplicados_done: 0`**.
 
